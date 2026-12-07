@@ -1,0 +1,60 @@
+name: validate-render-gist
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'template/**'
+      - 'index.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'scripts/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: validate-render-gist
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 8
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Materialize config.ts
+        env:
+          CONFIG_TS_B64: ${{ secrets.CONFIG_TS_B64 }}
+        run: |
+          printf '%s' "$CONFIG_TS_B64" | base64 -d > config.ts
+          test -s config.ts
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - name: Install validator dependency
+        run: npm install --prefix "$RUNNER_TEMP/validator" --no-save --no-audit --no-fund js-yaml@4.1.0
+      - name: Validate rendered output
+        run: NODE_PATH="$RUNNER_TEMP/validator/node_modules" node scripts/validate.cjs
+
+      - name: Update gist
+        env:
+          GIST_ID: ${{ secrets.GIST_ID }}
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+          GIST_FILES: ${{ vars.GIST_FILES || 'dist/clash/clash-1.0.yml' }}
+        run: |
+          set -euo pipefail
+          node scripts/gist-payload.cjs \
+          | curl --config <(printf 'header = "Authorization: Bearer %s"\n' "$GIST_TOKEN") \
+              --silent --show-error --fail --request PATCH \
+              --header 'Accept: application/vnd.github+json' \
+              --header 'X-GitHub-Api-Version: 2022-11-28' \
+              --data-binary @- \
+              --output /dev/null \
+              "https://api.github.com/gists/$GIST_ID"
