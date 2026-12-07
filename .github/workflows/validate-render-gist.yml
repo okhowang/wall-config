@@ -47,7 +47,7 @@ jobs:
         env:
           GIST_ID: ${{ secrets.GIST_ID }}
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
-          GIST_FILES: ${{ vars.GIST_FILES || 'dist/clash/clash-1.0.yml' }}
+          GIST_FILES: 'dist/clash/clash-1.0.yml:clash-1.0.yml, dist/clash/nodes.yaml:nodes.yaml, dist/clash/config.yaml:config.yaml, dist/shadowrocket/node.txt:node.txt'
         run: |
           set -euo pipefail
           node scripts/gist-payload.cjs \
