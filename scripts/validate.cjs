@@ -103,6 +103,58 @@ if (doc && typeof doc === 'object') {
   console.log(`clash config: ${proxies.length} proxies, ${groups.length} groups, ${rules.length} rules`);
 }
 
+const nodePath = 'dist/clash/nodes.yaml';
+const providerCfgPath = 'dist/clash/config.yaml';
+
+let nodesDoc;
+if (fs.existsSync(nodePath)) {
+  try {
+    nodesDoc = yaml.load(fs.readFileSync(nodePath, 'utf8'));
+  } catch (e) {
+    err(`provider payload YAML parse failed: ${e.message}`);
+  }
+} else {
+  err(`missing provider payload: ${nodePath}`);
+}
+if (nodesDoc && typeof nodesDoc === 'object') {
+  if (!Array.isArray(nodesDoc.proxies) || nodesDoc.proxies.length === 0) err('nodes.yaml proxies is empty');
+  const extra = Object.keys(nodesDoc).filter((k) => k !== 'proxies');
+  if (extra.length) warn(`nodes.yaml has keys ignored by the provider parser: ${extra.join(', ')}`);
+}
+
+let providerCfg;
+if (fs.existsSync(providerCfgPath)) {
+  try {
+    providerCfg = yaml.load(fs.readFileSync(providerCfgPath, 'utf8'));
+  } catch (e) {
+    err(`config.yaml YAML parse failed: ${e.message}`);
+  }
+} else {
+  err(`missing provider-based config: ${providerCfgPath}`);
+}
+if (providerCfg && typeof providerCfg === 'object') {
+  if (providerCfg.proxies) err('config.yaml must not contain inline proxies');
+  const pool = providerCfg['proxy-providers'] && providerCfg['proxy-providers'].pool;
+  if (!pool || !pool.url) {
+    err('config.yaml missing proxy-providers.pool.url');
+  } else if (!/^https:\/\/gist\.githubusercontent\.com\/[A-Za-z0-9_-]+\/[A-Za-z0-9]+\/raw\/nodes\.yaml$/.test(pool.url)) {
+    err(`config.yaml provider url looks wrong: ${pool.url}`);
+  }
+  if (pool && pool['health-check'] && pool['health-check'].enable !== false) {
+    warn('config.yaml provider health-check is enabled (periodic full-pool probing)');
+  }
+}
+
+if (doc && nodesDoc && Array.isArray(doc.proxies) && Array.isArray(nodesDoc.proxies)) {
+  if (JSON.stringify(doc.proxies) !== JSON.stringify(nodesDoc.proxies)) {
+    err('clash-1.0.yml proxies differ from nodes.yaml');
+  }
+  console.log(`proxies consistent across self-contained config and provider payload: ${doc.proxies.length}`);
+}
+if (doc && providerCfg && Array.isArray(doc.rules) && Array.isArray(providerCfg.rules)) {
+  if (JSON.stringify(doc.rules) !== JSON.stringify(providerCfg.rules)) err('rules differ between the two configs');
+}
+
 for (const w of warnings) console.log(`WARN  ${w}`);
 for (const e of errors) console.log(`ERROR ${e}`);
 if (errors.length) {

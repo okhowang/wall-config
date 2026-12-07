@@ -11,6 +11,12 @@ import ejsLint = require("ejs-lint");
 const dist = `${__dirname}${sep}dist`;
 const src = `${__dirname}${sep}template`;
 
+const baseData = {config, _, btoa: (v: any) => Buffer.from(v).toString('base64')};
+const data = Object.assign({}, baseData, {
+    nodes: render(readFileSync(join(src, "clash", "_nodes.inc")).toString(), baseData),
+    rules: render(readFileSync(join(src, "clash", "_rules.inc")).toString(), baseData),
+});
+
 rimraf(dist);
 walkSync(src, {
     listeners: {
@@ -23,7 +29,7 @@ walkSync(src, {
             const error = ejsLint(template);
             if (error) throw error;
             const destFile = join(dist, dir, stat.name.replace(/\.ejs$/, ''));
-            const text = render(template, {config, _, btoa: v => Buffer.from(v).toString('base64')});
+            const text = render(template, data);
             writeFileSync(destFile, text);
             console.log(`done ${srcFile}`);
             next();
