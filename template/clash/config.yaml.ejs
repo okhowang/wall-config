@@ -6,26 +6,95 @@ log-level: warning
 ipv6: true
 
 proxy-providers:
-  pool:
-    type: http
-    url: https://gist.githubusercontent.com/<%-config.gistOwner%>/<%-config.gistId%>/raw/nodes.yaml
-    interval: 3600
+<% for (var gi = 0; gi < layout.groups.length; gi++) { var g = layout.groups[gi]; -%>
+  <%- g.pname %>:
+    type: inline
+    payload:
+<% for (var ni = 0; ni < g.nodes.length; ni++) { var n = g.nodes[ni]; -%>
+      - name: <%- n.name %>
+        type: ss
+        server: <%- n.server %>
+        port: <%- n.port %>
+        password: <%- n.password %>
+        cipher: <%- n.cipher %>
+<% } -%>
     health-check:
       enable: false
+<% } -%>
+  canary-HK:
+    type: inline
+    payload:
+<% for (var ci = 0; ci < layout.canary.HK.length; ci++) { var c = layout.canary.HK[ci]; -%>
+      - name: <%- c.display %>
+        type: ss
+        server: <%- c.server %>
+        port: <%- c.port %>
+        password: <%- c.password %>
+        cipher: <%- c.cipher %>
+<% } -%>
+    health-check:
+      enable: true
+      url: https://cp.cloudflare.com
+      interval: 3600
+      timeout: 5000
+      lazy: false
+  canary-JP:
+    type: inline
+    payload:
+<% for (var cj = 0; cj < layout.canary.JP.length; cj++) { var c = layout.canary.JP[cj]; -%>
+      - name: <%- c.display %>
+        type: ss
+        server: <%- c.server %>
+        port: <%- c.port %>
+        password: <%- c.password %>
+        cipher: <%- c.cipher %>
+<% } -%>
+    health-check:
+      enable: true
+      url: https://cp.cloudflare.com
+      interval: 3901
+      timeout: 5000
+      lazy: false
 
 proxy-groups:
-- name: ProbeAnchor
-  type: url-test
-  hidden: true
-  use: [pool]
-  url: http://www.gstatic.com/generate_204
-  interval: 3600
-  filter: '<%-config.probeFilter || _.range(config.hkHost.length).map(i => `Shadowsocks-(aes|chacha)-hk${i}-(${config.aesPortRange[0]}|${config.chachaPortRange[0]})`).join("|") %>'
+<% for (var gi = 0; gi < layout.groups.length; gi++) { var g = layout.groups[gi]; -%>
+- name: <%- g.outlet %>-<%- g.label %>
+  type: fallback
+  use: [<%- g.pname %>]
+  url: https://cp.cloudflare.com
+  interval: 0
+  max-failed-times: 8
+<% } -%>
+- name: HK出口
+  type: fallback
+  url: https://cp.cloudflare.com
+  interval: 86400
+  max-failed-times: 8
+  proxies:
+<% for (var gi = 0; gi < layout.groups.length; gi++) { var g = layout.groups[gi]; if (g.outlet !== 'HK') continue; -%>
+  - HK-<%- g.label %>
+<% } -%>
+- name: JP出口
+  type: fallback
+  url: https://cp.cloudflare.com
+  interval: 86400
+  max-failed-times: 8
+  proxies:
+<% for (var gi = 0; gi < layout.groups.length; gi++) { var g = layout.groups[gi]; if (g.outlet !== 'JP') continue; -%>
+  - JP-<%- g.label %>
+<% } -%>
 - name: Proxy
   type: select
-  use: [pool]
+  proxies:
+  - HK出口
+  - JP出口
+- name: ProxyJP
+  type: select
+  proxies:
+  - JP出口
 - name: ProxyForceJP
   type: select
-  use: [pool]
+  proxies:
+  - JP出口
 
 <%- rules %>
